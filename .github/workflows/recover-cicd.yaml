@@ -1,0 +1,49 @@
+name: Recover Psiphon Docker CI/CD
+
+on:
+  # The external monitor requests recovery by updating the marker. No schedule
+  # here: this recovery workflow must not depend on an active scheduled workflow.
+  push:
+    branches: [automation/psiphon-cicd-recovery]
+    paths:
+      - '.github/workflows/recover-cicd.yaml'
+      - '.github/psiphon-cicd-recovery-request.json'
+
+permissions:
+  actions: write
+
+concurrency:
+  group: psiphon-cicd-recovery
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    if: github.repository == 'swarupsengupta2007/psiphon-docker'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Re-enable only after GitHub disables CI/CD for inactivity
+        shell: bash
+        run: |
+          endpoint="repos/${GITHUB_REPOSITORY}/actions/workflows/211241443"
+          state="$(gh api "$endpoint" --jq '.state')"
+          case "$state" in
+            disabled_inactivity)
+              gh api --method PUT "$endpoint/enable"
+              state="$(gh api "$endpoint" --jq '.state')"
+              if [[ "$state" != active ]]; then
+                echo "::error::Expected CI/CD to be active after enabling; got $state"
+                exit 1
+              fi
+              echo "Re-enabled Psiphon Docker CI/CD."
+              ;;
+            active|disabled_manually|disabled_fork)
+              echo "CI/CD state: $state. No change."
+              ;;
+            *)
+              echo "::error::Unexpected CI/CD state: $state"
+              exit 1
+              ;;
+          esac
