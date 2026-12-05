@@ -1,0 +1,33 @@
+name: Queue Psiphon 2.0.44 Docker build
+
+on:
+  push:
+    branches: [automation/dispatch-psiphon-2.0.44]
+    paths: ['.github/workflows/dispatch-psiphon-2-0-44.yaml']
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    if: github.repository == 'swarupsengupta2007/psiphon-docker' && github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Start existing CI/CD workflow on master
+        shell: bash
+        run: |
+          endpoint="repos/${GITHUB_REPOSITORY}/actions/workflows/211241443"
+          state="$(gh api "$endpoint" --jq '.state')"
+          [[ "$state" == active ]] || { echo "::error::CI/CD state is $state; not dispatching."; exit 1; }
+          running="$(gh api --method GET "$endpoint/runs" -f branch=master -F per_page=10 --jq '[.workflow_runs[] | select(.status != "completed")] | length')"
+          if [[ "$running" != 0 ]]; then
+            echo "CI/CD already has an unfinished run; not dispatching a duplicate."
+            exit 0
+          fi
+          gh api --method POST "$endpoint/dispatches" --input - <<'JSON'
+          {"ref":"master","inputs":{"dry_run":"false"}}
+          JSON
+          echo "Requested CI/CD on master with dry_run=false."
